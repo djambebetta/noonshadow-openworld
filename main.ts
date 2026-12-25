@@ -1,18 +1,17 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// NOONSHADOW: our entry for best-open-world-game-20261224-0000, a 3D cel-shaded desert open-world
+// game. The game is finished before this program runs: game/index.html, its stylesheet, the 20 ES
+// modules in game/src/ and a vendored three.js in game/vendor/. It is a static offline build, with
+// no bundling step and no network request.
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
+// This file only packages it (Node 22, standard library only): it copies game/ and screenshots/ to
+// the output directory, has the vendored make.fun library build dossier.json from those copies, and
+// prints a one-line summary once the dossier is written.
+//
+// To play it: `node serve.ts`, then open http://localhost:8080.
+// To package it somewhere other than /output, set MAKEFUN_OUTPUT_DIR:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,6 +42,10 @@ try {
     join(out, 'dossier.json'),
     buildDossier(out, caps),
   );
+  const dossierBytes = statSync(join(out, 'dossier.json')).size;
+  const moduleCount = readdirSync(join(here, 'game', 'src')).filter((name) => name.endsWith('.js')).length;
+  const screenshotCount = readdirSync(join(here, 'screenshots')).length;
+  console.log(`NOONSHADOW packaged: dossier.json ${dossierBytes} bytes, ${moduleCount} ES modules, ${screenshotCount} screenshots`);
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
