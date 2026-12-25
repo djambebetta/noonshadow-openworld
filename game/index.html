@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NOONSHADOW: the great sundial's shadow is your bridge</title>
+  <meta name="description" content="An open world of sunlit mesas and glass chasms. Drive a sand-skiff, cross on the moving shadow of a colossal sundial, and align five sun-mirrors before dusk.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="world" aria-label="The Noonshadow basin"></canvas>
+
+  <div id="tags" aria-hidden="true"></div>
+  <header id="task" class="pill"></header>
+  <p id="hook">THE SHADOW IS YOUR BRIDGE<span>CROSS BEFORE IT SWEEPS PAST</span></p>
+  <nav id="routes" class="pill" aria-label="Route call">
+    <button id="cut" type="button"></button>
+    <button id="ridge" type="button"></button>
+    <button id="shrine" type="button" hidden></button>
+  </nav>
+  <div id="notice" role="status" hidden></div>
+  <div id="prompt" class="pill" hidden></div>
+  <footer id="mode" class="pill"></footer>
+  <p id="scope"><b>6</b> BIOMES <b>5</b> SUN-MIRRORS <b>12</b> SHADOW-SHRINES <b>18</b> CAIRNS <b>3</b> ROUTES TO EVERY MIRROR</p>
+  <canvas id="minimap" aria-label="Minimap, click for the World Atlas"></canvas>
+
+  <section id="atlas" aria-label="World Atlas" hidden>
+    <h2>World Atlas <span>the Noonshadow basin</span></h2>
+    <button id="atlas-close" type="button">Close <kbd>M</kbd></button>
+    <canvas id="atlas-map"></canvas>
+    <aside id="atlas-ledger"></aside>
+  </section>
+  <section id="ending" hidden></section>
+
+  <script src="vendor/three.min.js"></script>
+  <script type="module" src="src/noonshadow.js"></script>
+</body>
+</html>
