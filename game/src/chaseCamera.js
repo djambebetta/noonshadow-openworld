@@ -51,11 +51,16 @@ export class ChaseCamera {
 
   widen(fov, dt) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 3); this.camera.updateProjectionMatrix(); }
   stage(eye, target, fov) { this.staged = { eye, target, fov }; this.frameStage(); }
-  /** While the atlas is open the vista slides into the space left beside it. */
-  makeRoom(open) {
+  /** While the atlas is open the vista slides into the space left beside it. Over the Journey Report, `crown` is brought into the strip of sky above the page. */
+  makeRoom(beside, crown) {
     const w = window.innerWidth, h = window.innerHeight;
-    if (open) this.camera.setViewOffset(w, h, w * 0.36, 0, w, h);
-    else if (this.camera.view?.enabled) this.camera.clearViewOffset();
+    if (this.camera.view?.enabled) this.camera.clearViewOffset();
+    if (beside) this.camera.setViewOffset(w, h, w * 0.36, 0, w, h);
+    else if (crown) {
+      this.camera.updateMatrixWorld();
+      const { y, z } = crown.clone().project(this.camera);
+      if (z < 1) this.camera.setViewOffset(w, h, 0, ((1 - y) / 2 - 0.075) * h, w, h);
+    }
   }
 
   frameStage() {

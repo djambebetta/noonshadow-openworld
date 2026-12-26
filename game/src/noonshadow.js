@@ -1,10 +1,12 @@
 // NOONSHADOW: wires the basin together and runs it on a fixed step.
 import { SundialShadow, SHADOW_BAND_GLSL, bandUniforms } from './sundialShadow.js';
+import { Noonlight, signed } from './noonlight.js';
+import { SUNROADS } from './beamRoads.js';
+import { JourneyReport } from './journeyReport.js';
 import { CanyonTerrain } from './canyonTerrain.js';
-import { HorizonLandmarks } from './horizonLandmarks.js';
 import { SandSkiff } from './sandSkiff.js';
 import { SurveyorFoot } from './surveyorFoot.js';
-import { MirrorTasks } from './mirrorTasks.js';
+import { CRUISE, MirrorTasks } from './mirrorTasks.js';
 import { WorldAtlas } from './worldAtlas.js';
 import { ChaseCamera } from './chaseCamera.js';
 import { createPaintbox } from './paintedMaterials.js';
@@ -12,6 +14,7 @@ import { DesertAudio } from './desertAudio.js';
 import { HudOverlay } from './hudOverlay.js';
 import { LandmarkTags } from './landmarkTags.js';
 import { InputControls } from './inputControls.js';
+import { HorizonLandmarks } from './horizonLandmarks.js';
 import { poseShot } from './shotGallery.js';
 
 const FIXED_STEP = 1 / 60;
@@ -26,14 +29,16 @@ class Noonshadow {
     this.scene = new THREE.Scene();
     this.paint = createPaintbox({ bandUniforms, bandGlsl: SHADOW_BAND_GLSL });
     this.shadow = new SundialShadow();
+    this.noonlight = new Noonlight(this.shadow, CRUISE);
     this.terrain = new CanyonTerrain(this.paint);
     this.landmarks = new HorizonLandmarks(this.paint, this.terrain);
-    this.skiff = new SandSkiff(this.paint, this.terrain);
+    this.skiff = new SandSkiff(this.paint, this.terrain, this.noonlight);
     this.surveyor = new SurveyorFoot(this.paint, this.terrain);
-    this.tasks = new MirrorTasks(this.paint, this.terrain, this.landmarks, this.shadow);
+    this.tasks = new MirrorTasks(this.paint, this.terrain, this.landmarks, this.shadow, this.noonlight);
     this.camera = new ChaseCamera(this.terrain);
     this.atlas = new WorldAtlas(this.terrain, this.tasks, this.shadow);
-    this.hud = new HudOverlay(this.tasks, this.shadow);
+    this.hud = new HudOverlay(this.tasks, this.shadow, this.noonlight);
+    this.report = new JourneyReport({ tasks: this.tasks, shadow: this.shadow, noonlight: this.noonlight, atlas: this.atlas, signed, roads: SUNROADS });
     this.tags = new LandmarkTags(this.landmarks, this.tasks, this.shadow);
     this.audio = new DesertAudio();
     this.input = new InputControls(canvas);
@@ -70,7 +75,6 @@ class Noonshadow {
     const first = this.tasks.mirrors.find((m) => m.id === 'observatory');
     this.tasks.pin(first.x, first.z);
     this.skiff.topSpeed = 23;
-    this.skiff.wind = 1;
     this.skiff.place(START.x, START.z, START.heading, this.shadow);
     this.mounted = true;
     this.surveyor.board(this.skiff);
@@ -78,7 +82,7 @@ class Noonshadow {
     this.camera.glanceAt({ x: 0, z: 0 }); // the first sight is the Great Sundial; driving off swings the view forward
     this.safe = { x: START.x, z: START.z };
     this.atlas.toggle(false);
-    this.hud.hideEnding();
+    this.report.close();
     this.endingShown = false;
     this.hud.announce({ text: 'Bring five beams to the Great Sundial', detail: 'WASD drive · Shift boost · Space drift · E step off · drag to look' }, 9);
   }
@@ -131,13 +135,14 @@ class Noonshadow {
     else {
       const atDial = this.offer?.kind === 'mirror';
       this.surveyor.walk(dt, { ...control, jump: control.jump && !atDial }, this.camera.facing, this.shadow);
-      const working = atDial && control.work && !this.offer.shaded;
+      const working = atDial && control.work && !this.offer.shaded && !this.offer.short;
       this.surveyor.reach += ((working ? 1 : 0) - this.surveyor.reach) * Math.min(1, dt * 9);
       if (working) { this.surveyor.heading = Math.atan2(this.offer.mirror.x - this.surveyor.position.x, this.offer.mirror.z - this.surveyor.position.z); this.tasks.turnDial(this.offer.mirror, dt); }
     }
+    if (!this.tasks.finished) this.noonlight.tick(dt, this.traveller, this.mounted && this.skiff.boosting && !this.skiff.lift);
     if (this.skiff.boosting && !wasBoosting) this.audio.sailSnap();
     if (this.skiff.crashed) { this.audio.impact(); this.camera.bump(1); this.skiff.crashed = false; }
-    if (this.skiff.caughtThermal) { this.skiff.caughtThermal = false; this.audio.mark('thermal'); this.hud.announce({ text: 'Thermal caught', detail: 'Free boost while the sail is full' }, 1.8); }
+    if (this.skiff.caughtThermal) { this.skiff.caughtThermal = false; this.audio.mark('thermal'); this.hud.announce({ text: 'Thermal caught', detail: 'Boost spends no Noonlight while the sail is full' }, 1.8); }
     this.watchTheGlass();
     this.tasks.update(dt, this.traveller);
   }
@@ -161,12 +166,17 @@ class Noonshadow {
     skiff.animate(this.time, dt);
     surveyor.animate(this.time, dt, this.mounted ? skiff.speed : surveyor.speed + 5);
     this.camera.follow(dt, { position: p, heading: this.heading, speed: this.speed, mounted: this.mounted, boosting: this.mounted && skiff.boosting }, this.time);
-    this.camera.makeRoom(this.atlas.open);
+    this.camera.makeRoom(this.atlas.open, this.report.showing && this.landmarks.tip);
     this.landmarks.update(dt, shadow, this.camera.camera);
     this.tintForHour(p);
-    for (const event of this.tasks.events.splice(0)) { this.hud.announce(event); this.audio.mark(event.kind); }
-    if (this.tasks.finished && this.tasks.finished.after <= 0 && !this.endingShown) { this.endingShown = true; this.hud.showEnding(this.tasks.finished.won); }
-    this.hud.update(dt, { traveller: p, mounted: this.mounted, speed: this.speed, wind: skiff.wind, lift: skiff.lift > 0, stamina: surveyor.stamina, offer: this.offer, canBoard: this.canBoard, skiffAway: Math.hypot(skiff.position.x - p.x, skiff.position.z - p.z) });
+    for (const event of this.tasks.events.splice(0)) { this.hud.announce(event, event.shortcut ? 6 : undefined); this.audio.mark(event.kind); }
+    if (this.tasks.finished && this.tasks.finished.after <= 0 && !this.endingShown) {
+      this.endingShown = true;
+      this.atlas.toggle(false);
+      this.report.open(this.tasks.finished.won);
+      this.camera.glanceAt({ x: 0, z: 0 }); // the crowned Sundial stands in the sky above the page
+    }
+    this.hud.update(dt, { traveller: p, mounted: this.mounted, speed: this.speed, lift: skiff.lift > 0, stamina: surveyor.stamina, offer: this.offer, canBoard: this.canBoard, skiffAway: Math.hypot(skiff.position.x - p.x, skiff.position.z - p.z) });
     this.tags.update(this.camera.camera, p, skiff.position);
     this.atlas.drawMinimap(p, this.heading, this.mounted);
     this.atlas.drawAtlas(p, this.heading, this.mounted);
@@ -226,9 +236,9 @@ class Noonshadow {
 
   /** Renders one posed moment for the gallery and tells the capture script it is ready. */
   exhibit(name) {
+    this.hud.noticeLeft = 0;
     poseShot(this, name);
     this.time = 4;
-    this.hud.noticeLeft = 0;
     this.endingShown = Boolean(this.tasks.finished);
     this.tasks.plan(this.traveller);
     let frames = 3;

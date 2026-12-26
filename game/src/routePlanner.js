@@ -14,8 +14,6 @@ export class RoutePlanner {
     for (let k = 0; k < n; k++) {
       const { x, z } = cellCentre(k), t = terrain;
       const rough = Math.max(Math.abs(t.brinkAt(x + 4, z) - t.brinkAt(x - 4, z)), Math.abs(t.brinkAt(x, z + 4) - t.brinkAt(x, z - 4)));
-      const bridge = stoneBridgeAt(x, z, 9.5);
-      this.chasm[k] = chasmDistance(x, z) < 2.5 && !bridge ? 1 : 0;
       this.toll[k] = rough > 4.5 || Math.hypot(x, z) > 415 || Math.hypot(x, z) < 44 ? 0 : (roadDistance(x, z) < 7 ? 0.8 : 1.15) + rough * 0.12;
     }
     for (let k = 0; k < n; k++) { // built ground is a last resort: the skiff cannot mount terraces
@@ -31,6 +29,12 @@ export class RoutePlanner {
     this.opening = null;
     this.scoutAt = 0;
     this.scoutClock = 0;
+    this.rebuildChasm();
+  }
+
+  /** Marks the cells that need glass to cross. Runs again whenever a Sunroad is fused or a restart removes them all. */
+  rebuildChasm() {
+    for (let k = 0; k < this.chasm.length; k++) { const { x, z } = cellCentre(k); this.chasm[k] = chasmDistance(x, z) < 2.5 && !stoneBridgeAt(x, z, 9.5) ? 1 : 0; }
   }
 
   /** `goal.mirror.approach` lists the doorstep and stairs to finish by; steps already behind the traveller are skipped. */

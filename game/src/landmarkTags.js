@@ -81,7 +81,7 @@ export class LandmarkTags {
   }
 
   panelsInTheWay() {
-    return ['task', 'routes', 'hook', 'atlas', 'minimap', 'ending'].map((id) => document.getElementById(id).getBoundingClientRect()).filter((r) => r.width > 0)
+    return ['task', 'routes', 'hook', 'atlas', 'atlas-headline', 'minimap', 'journey-report'].map((id) => document.getElementById(id).getBoundingClientRect()).filter((r) => r.width > 0)
       .map(({ left, top, right, bottom }) => ({ left, top, right, bottom }));
   }
 

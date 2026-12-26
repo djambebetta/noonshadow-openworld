@@ -2,14 +2,14 @@
 import { DustTrail, RunnerTracks } from './sandWake.js';
 
 export class SandSkiff {
-  constructor(paint, terrain) {
+  constructor(paint, terrain, noonlight) {
     this.terrain = terrain;
+    this.noonlight = noonlight; // what boosting spends
     this.position = new THREE.Vector3();
     this.velocity = new THREE.Vector2(); // world x, z
     this.heading = 0;
     this.turnRate = 0;
-    this.wind = 1; // sail charge spent by boosting
-    this.lift = 0; // seconds of supercharge left from a thermal
+    this.lift = 0; // seconds of free boost left from a thermal
     this.topSpeed = 23;
     this.boosting = this.drifting = this.crashed = false;
     this.lean = this.pitch = 0;
@@ -81,10 +81,9 @@ export class SandSkiff {
     const ground = (x, z) => this.terrain.groundAt(x, z, shadow);
     this.drifting = control.brake && this.speed > 6;
     const thermal = thermals.find((t) => t.active && Math.hypot(t.x - this.position.x, t.z - this.position.z) < 9);
-    if (thermal) { if (this.lift < 2.5) this.caughtThermal = true; this.lift = 3.5; this.wind = 1; }
+    if (thermal) { if (this.lift < 2.5) this.caughtThermal = true; this.lift = 3.5; }
     this.lift = Math.max(0, this.lift - dt);
-    this.boosting = control.boost && this.wind > 0.02 && control.throttle > 0;
-    this.wind = Math.min(1, Math.max(0, this.wind + dt * (this.boosting && !this.lift ? -0.26 : 0.09)));
+    this.boosting = control.boost && control.throttle > 0 && this.noonlight.amount > (this.boosting ? 0 : 5); // an empty sail refills a little before it snaps again
 
     const top = this.topSpeed * (this.boosting ? 1.5 : 1) * (this.lift ? 1.28 : 1);
     let along = this.velocity.x * sin + this.velocity.y * cos, across = this.velocity.x * cos - this.velocity.y * sin;

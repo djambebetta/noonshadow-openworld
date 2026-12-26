@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NOONSHADOW: the great sundial's shadow is your bridge</title>
-  <meta name="description" content="An open world of sunlit mesas and glass chasms. Drive a sand-skiff, cross on the moving shadow of a colossal sundial, and align five sun-mirrors before dusk.">
+  <meta name="description" content="An open world of sunlit mesas and glass chasms. Drive a sand-skiff or go on foot, cross on the moving shadow of a colossal sundial, store Noonlight and spend it to align five sun-mirrors in any order, fuse four lasting Sunroads with their beams, and read your Journey Report at dusk.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -21,17 +21,18 @@
   </nav>
   <div id="notice" role="status" hidden></div>
   <div id="prompt" class="pill" hidden></div>
-  <footer id="mode" class="pill"></footer>
-  <p id="scope"><b>6</b> BIOMES <b>5</b> SUN-MIRRORS <b>12</b> SHADOW-SHRINES <b>18</b> CAIRNS <b>3</b> ROUTES TO EVERY MIRROR</p>
+  <footer id="mode" class="pill"><span id="travel-modes"></span><span id="noonlight"></span><span><kbd>M</kbd> ATLAS</span></footer>
+  <p id="scope"><b>6</b> BIOMES · <b>5</b> SUN-MIRRORS IN ANY ORDER · <b>12</b> SHADOW-SHRINES · <b>18</b> CAIRNS · <b>10</b> THERMALS · <b>4</b> SUNROADS TO FUSE</p>
   <canvas id="minimap" aria-label="Minimap, click for the World Atlas"></canvas>
 
   <section id="atlas" aria-label="World Atlas" hidden>
+    <h1 id="atlas-headline"></h1>
     <h2>World Atlas <span>the Noonshadow basin</span></h2>
     <button id="atlas-close" type="button">Close <kbd>M</kbd></button>
     <canvas id="atlas-map"></canvas>
     <aside id="atlas-ledger"></aside>
   </section>
-  <section id="ending" hidden></section>
+  <section id="journey-report" aria-label="Journey Report" hidden></section>
 
   <script src="vendor/three.min.js"></script>
   <script type="module" src="src/noonshadow.js"></script>

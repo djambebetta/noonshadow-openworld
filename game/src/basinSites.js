@@ -50,6 +50,15 @@ export const STONE_BRIDGES = [
   ...SPOKES.map((s) => ({ x: s.cos * 372 - s.sin * spokeBend(372), z: s.sin * 372 + s.cos * spokeBend(372), angle: s.angle + Math.PI / 2, half: 18 })),
 ];
 
+const STONE_COUNT = STONE_BRIDGES.length;
+
+/** The one door for Sunroads: pass the bearing of every beam that has fused one (none after a restart) and get the crossings laid. */
+export function laySunroads(bearings) {
+  STONE_BRIDGES.length = STONE_COUNT;
+  for (const angle of bearings) STONE_BRIDGES.push({ ...polar(angle / DEG, ringRadius(angle)), angle, half: 24, sunroad: true });
+  return STONE_BRIDGES.slice(STONE_COUNT);
+}
+
 export function CAIRN_SITES() {
   const sites = [];
   for (const [road, share] of [[0, 0.3], [0, 0.85], [1, 0.3], [1, 0.8], [2, 0.3], [2, 0.75], [3, 0.12], [3, 0.4], [3, 0.72], [4, 0.25], [4, 0.75], [5, 0.2], [5, 0.5], [5, 0.85], [6, 0.7], [7, 0.45], [8, 0.6], [11, 0.4]]) {

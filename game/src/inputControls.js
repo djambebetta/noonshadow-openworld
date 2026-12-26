@@ -25,7 +25,7 @@ export class InputControls {
     document.getElementById('cut').addEventListener('click', () => this.emit('route', 1));
     document.getElementById('ridge').addEventListener('click', () => this.emit('route', 2));
     document.getElementById('shrine').addEventListener('click', () => this.emit('route', 3));
-    document.getElementById('ending').addEventListener('click', (e) => { if (e.target.closest('#again')) this.emit('restart'); });
+    document.getElementById('journey-report').addEventListener('click', (e) => { if (e.target.closest('#again')) this.emit('restart'); });
   }
 
   on(name, handler) { this.listeners[name] = handler; return this; }

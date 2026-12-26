@@ -2,6 +2,7 @@
 import { BIOMES, HALF, STONE_BRIDGES, chasmDistance } from './basinSites.js';
 import { clock, makeCanvas } from './fieldKit.js';
 import { CRUISE, SHRINE_HOLD } from './mirrorTasks.js';
+import { signed } from './noonlight.js';
 import { SHADOW_REACH, bandHalfWidth } from './sundialShadow.js';
 
 export class WorldAtlas {
@@ -15,6 +16,7 @@ export class WorldAtlas {
     this.full = document.getElementById('atlas-map');
     this.panel = document.getElementById('atlas');
     this.ledger = document.getElementById('atlas-ledger');
+    this.headline = document.getElementById('atlas-headline');
   }
 
   toggle(open = !this.open) { this.open = open; this.panel.hidden = !open; document.body.classList.toggle('reading-atlas', open); }
@@ -41,8 +43,11 @@ export class WorldAtlas {
     g.textAlign = 'center';
     for (const b of BIOMES) lettering(g, b.name.toUpperCase(), ...this.at(view, ...b.label), 15, '#fff6dd', '#5a2430');
     this.markPlaces(g, view, 1.9, true);
-    if (ridge) this.tag(g, view, ridge.points.reduce((a, b) => (b.z > a.z ? b : a)), -78, 40, '2  RIDGE DETOUR', `${travelTime(ridge.length)} ride · never melts`, '#c9501f');
-    if (cut) this.tag(g, view, cut.points[0], 84, -54, '1  SHADOW CUT', `${travelTime(cut.length)} ride · melts ${clock(cut.secondsLeft)}`, '#0c7f8c');
+    const midway = ({ points }) => points[points.length >> 1];
+    this.tagged = [];
+    if (cut) this.tag(g, view, midway(cut), 0, 44, '1  SHADOW CUT', price(cut), '#0c7f8c');
+    if (ridge) this.tag(g, view, midway(ridge), 0, -34, '2  RIDGE DETOUR', price(ridge), '#c9501f');
+    if (shrine) this.tag(g, view, shrine.shrine, -30, 40, '3  VIA SHRINE', price(shrine), '#2f2a78');
     this.markTraveller(g, view, traveller, heading, mounted, 1.7);
     this.compass(g, size);
     this.writeLedger();
@@ -71,7 +76,8 @@ export class WorldAtlas {
       const [x, z] = this.at(view, b.x, b.z), s = size / span;
       g.save(); g.translate(x, z); g.rotate(b.angle);
       g.fillStyle = '#5a2430'; g.fillRect(-b.half * s, -10 * s, b.half * 2 * s, 20 * s);
-      g.fillStyle = '#ffe9bd'; g.fillRect(-b.half * s, -7 * s, b.half * 2 * s, 14 * s);
+      g.fillStyle = b.sunroad ? '#e6fff6' : '#ffe9bd'; g.fillRect(-b.half * s, -7 * s, b.half * 2 * s, 14 * s);
+      if (b.sunroad) { g.fillStyle = '#ffa61e'; g.fillRect(-b.half * s, -2.2 * s, b.half * 2 * s, 4.4 * s); } // the seam its beam drew
       g.restore();
     }
   }
@@ -127,9 +133,12 @@ export class WorldAtlas {
   }
 
   tag(g, view, p, dx, dz, title, detail, colour) {
-    const [px, pz] = this.at(view, p.x, p.z), z = Math.min(view.size - 26, pz + dz);
+    const [px, pz] = this.at(view, p.x, p.z);
     g.font = "700 13px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
     const w = Math.max(g.measureText(title).width, g.measureText(detail).width) + 18, x = Math.max(w / 2 + 6, Math.min(view.size - w / 2 - 6, px + dx));
+    let z = Math.max(26, Math.min(view.size - 26, pz + dz));
+    while (this.tagged.some((t) => Math.abs(t.x - x) < (t.w + w) / 2 + 4 && Math.abs(t.z - z) < 42)) z += z > view.size - 70 ? -130 : 43; // never on top of another call
+    this.tagged.push({ x, z, w });
     g.fillStyle = colour; g.strokeStyle = '#fff8e2'; g.lineWidth = 2;
     g.beginPath(); g.roundRect(x - w / 2, z - 19, w, 38, 11); g.fill(); g.stroke();
     g.fillStyle = '#fffdf2'; g.textAlign = 'center'; g.fillText(title, x, z - 3); g.fillText(detail, x, z + 13);
@@ -141,13 +150,14 @@ export class WorldAtlas {
 
   writeLedger() {
     const { tasks: t, shadow } = this, { cut, ridge, shrine } = t.routes, opening = t.planner.opening;
+    this.headline.textContent = `${t.litCount} OF 5 LIT · ${t.roads.count} SUNROAD${t.roads.count === 1 ? '' : 'S'} FUSED`;
     const row = (swatch, label, value) => `<li><i style="background:${swatch}"></i><span>${label}</span><b>${value}</b></li>`;
     const html = `<h3>Routes to ${t.target?.name ?? 'the overlook'}</h3>
-      <p class="route-line ${t.taking === 'cut' ? 'chosen' : ''}"><kbd>1</kbd><span><b>Shadow Cut</b>${cut ? `${Math.round(cut.length)} m, ${travelTime(cut.length)} ride<br>bridge melts in ${clock(cut.secondsLeft)}` : opening ? `opens in about ${clock(opening.seconds)}` : 'no crossing on this side yet'}</span></p>
-      <p class="route-line ${t.taking === 'ridge' ? 'chosen' : ''}"><kbd>2</kbd><span><b>Ridge Detour</b>${ridge ? `${Math.round(ridge.length)} m, ${travelTime(ridge.length)} ride<br>never melts${ridge.thermals ? `, ${ridge.thermals} thermal${ridge.thermals > 1 ? 's' : ''}` : ''}` : 'no land route'}</span></p>
-      ${shrine ? `<p class="route-line ${t.taking === 'shrine' ? 'chosen' : ''}"><kbd>3</kbd><span><b>Via Shrine ${shrine.shrine.index + 1}</b>${Math.round(shrine.length)} m, ${shrine.added >= 1 ? `costs ${clock(shrine.added)} more` : 'on the way'}<br>holds the sun +0:${SHRINE_HOLD}</span></p>` : ''}
+      <p class="route-line ${t.taking === 'cut' ? 'chosen' : ''}"><kbd>1</kbd><span><b>Shadow Cut</b>${cut ? `${price(cut)}<br>melts in ${clock(cut.secondsLeft)}` : opening ? `opens in about ${clock(opening.seconds)}` : 'no shortcut from here yet'}</span></p>
+      <p class="route-line ${t.taking === 'ridge' ? 'chosen' : ''}"><kbd>2</kbd><span><b>Ridge Detour</b>${ridge ? `${price(ridge)}<br>never melts${ridge.thermals ? `, ${ridge.thermals} thermal${ridge.thermals > 1 ? 's' : ''}` : ''}` : 'no land route'}</span></p>
+      ${shrine ? `<p class="route-line ${t.taking === 'shrine' ? 'chosen' : ''}"><kbd>3</kbd><span><b>Via Shrine ${shrine.shrine.index + 1}</b>${price(shrine)}<br>${shrine.wait > 0 ? `opens in ${clock(shrine.wait)}` : 'open now'}, sun +0:${SHRINE_HOLD}</span></p>` : ''}
       <h3>Found so far</h3><ul>${row('#ffc53d', 'Sun-Mirrors', `${t.litCount}/5`)}${row('#2a2a72', 'Shadow-Shrines', `${t.openedCount}/12`)}${row('#fff3d6', 'Cairns', `${t.cairnCount}/18`)}</ul>
-      <h3>Biomes</h3><ul>${BIOMES.map((b) => row(b.name === 'Glass Chasm' ? '#ff841e' : `rgb(${b.colour})`, b.name, '')).join('')}${row('#22b9c4', 'Frozen shadow-bridge', '')}</ul>
+      <h3>Biomes</h3><ul>${BIOMES.map((b) => row(b.name === 'Glass Chasm' ? '#ff841e' : `rgb(${b.colour})`, b.name, '')).join('')}${row('#22b9c4', 'Frozen shadow-bridge', '')}${row('linear-gradient(#e6fff6 35%, #ffa61e 35% 65%, #e6fff6 65%)', 'Sunroad', '')}</ul>
       <p class="atlas-hint">Shrines hold the sun +0:${SHRINE_HOLD}; cairns reveal shrines. Click the map to pin a waypoint.<br>${clock(shadow.secondsToDusk)} to dusk, clock paused.</p>`;
     if (html !== this.written) { this.ledger.innerHTML = html; this.written = html; }
   }
@@ -160,6 +170,9 @@ export class WorldAtlas {
 }
 
 export function travelTime(metres) { return clock(metres / CRUISE); }
+
+/** What a route asks: its time, waiting for a shrine's shade included, and its Noonlight. */
+const price = (route) => `${clock(route.arrival ?? route.length / CRUISE)} · ${signed(route.light)} Noonlight`;
 
 function fit(canvas) {
   const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(canvas.clientWidth * dpr);

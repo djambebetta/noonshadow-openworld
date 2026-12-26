@@ -1,17 +1,21 @@
 // What there is to do: five Sun-Mirrors before dusk, twelve Shadow-Shrines, eighteen cairns, the routes on offer and the log of how you went.
-import { CAIRN_SITES, SHRINE_SITES, THERMAL_SITES, chasmDistance, stoneBridgeAt } from './basinSites.js';
+import { CAIRN_SITES, SHRINE_SITES, THERMAL_SITES, chasmDistance, laySunroads, stoneBridgeAt } from './basinSites.js';
+import { BeamRoads } from './beamRoads.js';
+import { NOON } from './noonlight.js';
 import { RoutePlanner } from './routePlanner.js';
 import { RouteRibbon } from './routeRibbon.js';
+import { clock } from './fieldKit.js';
 import { bandUniforms } from './sundialShadow.js';
 
 export const SHRINE_HOLD = 30; // seconds of pinned sun each Shadow-Shrine gives
 export const CRUISE = 19; // metres a second, the pace every ride time is quoted at
 
 export class MirrorTasks {
-  constructor(paint, terrain, landmarks, shadow) {
+  constructor(paint, terrain, landmarks, shadow, noonlight) {
     this.terrain = terrain;
     this.landmarks = landmarks;
     this.shadow = shadow;
+    this.noonlight = noonlight;
     this.mirrors = landmarks.mirrors;
     this.group = new THREE.Group();
     this.shrines = SHRINE_SITES.map((s, i) => ({ ...s, index: i, y: terrain.brinkAt(s.x, s.z), known: false, opened: false }));
@@ -22,12 +26,15 @@ export class MirrorTasks {
     this.buildThermals();
     this.planner = new RoutePlanner(terrain, shadow);
     this.ribbon = new RouteRibbon(terrain);
-    this.group.add(this.ribbon.mesh);
+    this.roads = new BeamRoads(terrain, paint, laySunroads);
+    this.group.add(this.ribbon.mesh, this.roads.group);
     this.reset();
   }
 
   reset() {
     this.mirrors.forEach((m) => this.landmarks.setLit(m, false));
+    this.fuseRoads();
+    this.noonlight.reset();
     this.shrines.forEach((s) => { s.known = s.opened = false; });
     this.cairns.forEach((c) => { c.lit = false; });
     this.target = null;
@@ -37,10 +44,15 @@ export class MirrorTasks {
     this.routeAge = 99;
     this.routes = { cut: null, ridge: null, shrine: null };
     this.planner.opening = null;
-    this.journey = []; // one entry per mirror: how its leg was really travelled
-    this.leg = { glass: false, shrines: 0, saved: 0 };
-    this.quote = 0;
-    this.onGlass = false;
+    this.clock = 0; // seconds played, pinned sun included
+    this.journey = []; // one entry per mirror: the way its leg was really travelled
+    this.leg = { kind: 'Ridge', path: [], since: 0 }; // `since`: where the ride that reached the mirror began
+  }
+
+  /** Sunroads always match the lit mirrors: aligning one fuses its road, a restart takes them all away. */
+  fuseRoads() {
+    this.roads.follow(this.mirrors);
+    this.planner.rebuildChasm();
   }
 
   get litCount() { return this.mirrors.filter((m) => m.lit).length; }
@@ -73,7 +85,7 @@ export class MirrorTasks {
     const near = (thing, reach) => Math.hypot(thing.x - position.x, thing.z - position.z) < reach && Math.abs(thing.y - position.y) < 4;
     if (onFoot) {
       const mirror = this.mirrors.find((m) => !m.lit && near(m, 3.8));
-      if (mirror) return { kind: 'mirror', mirror, shaded: this.shadow.freezes(mirror.x, mirror.z) };
+      if (mirror) return { kind: 'mirror', mirror, shaded: this.shadow.freezes(mirror.x, mirror.z), short: !this.noonlight.canAlign };
       const shrine = this.shrines.find((s) => !s.opened && near(s, 4.2));
       if (shrine) return { kind: 'shrine', shrine, sealed: !this.shadow.unlocksShrine(shrine) };
     }
@@ -82,22 +94,36 @@ export class MirrorTasks {
   }
 
   turnDial(mirror, dt) {
-    if (this.shadow.freezes(mirror.x, mirror.z)) return;
+    if (this.shadow.freezes(mirror.x, mirror.z) || !this.noonlight.canAlign) return;
     mirror.progress = Math.min(1, mirror.progress + dt / 2.4);
     if (mirror.progress < 1) return;
+    this.noonlight.spend(NOON.mirror);
     this.landmarks.setLit(mirror, true);
     this.closeLeg(mirror);
     this.target = null;
     this.routeAge = 99;
-    this.say('mirror', `${mirror.name} aligned`, this.litCount < 5 ? `${this.litCount} of 5 beams reach the Great Sundial` : 'All five beams meet');
+    this.announceMirror(mirror);
     if (this.litCount === 5) this.finished = { won: true, after: 4.5 };
+  }
+
+  /** Fuses the mirror's Sunroad and says what it is worth: the planner's own ridge ride to the next mirror, without the road and then with it. */
+  announceMirror(mirror) {
+    const next = this.destination(mirror), roads = this.roads.count, ride = () => { const r = next && this.planner.find(mirror, next, { shadowOffset: null }); return r ? clock(r.length / CRUISE) : ''; };
+    const without = ride();
+    this.fuseRoads();
+    const beams = this.litCount < 5 ? `${this.litCount} of 5 beams reach the Great Sundial` : 'All five beams meet';
+    if (this.roads.count === roads) { this.say('mirror', `${mirror.name} aligned`, beams); return; }
+    this.say('mirror', 'SUNROAD FUSED', beams);
+    const now = ride();
+    if (without && now !== without) this.events[this.events.length - 1].shortcut = { to: next.name, without, now };
   }
 
   openShrine(shrine, skiff) {
     if (!this.shadow.unlocksShrine(shrine)) return;
     shrine.opened = shrine.known = true;
     this.shadow.hold += SHRINE_HOLD;
-    this.leg.shrines += 1;
+    this.logSpot(shrine.x, shrine.z);
+    Object.assign(this.leg, { kind: 'Ridge', since: this.leg.path.length - 1 }); // the ride to the mirror starts over from here
     this.routes.shrine = null;
     this.routeAge = 99;
     skiff.topSpeed += 0.7;
@@ -106,29 +132,35 @@ export class MirrorTasks {
 
   lightCairn(cairn, skiff, surveyor) {
     cairn.lit = true;
-    skiff.wind = surveyor.stamina = 1;
+    surveyor.stamina = 1;
+    this.noonlight.add(NOON.cairn);
     const found = this.shrines.filter((s) => !s.known && Math.hypot(s.x - cairn.x, s.z - cairn.z) < 150);
     found.forEach((s) => { s.known = true; });
-    this.say('cairn', `Cairn ${this.cairnCount} of 18 lit`, found.length ? `${found.length} Shadow-Shrine${found.length > 1 ? 's' : ''} marked on the atlas` : 'Wind and stamina restored');
+    this.say('cairn', `Cairn ${this.cairnCount} of 18 lit`, `Noonlight +${NOON.cairn}${found.length ? `, ${found.length} Shadow-Shrine${found.length > 1 ? 's' : ''} marked on the atlas` : ''}`);
   }
 
-  /** Riding frozen glass is what makes a leg a Shadow Cut; it saves whatever the last quote on solid ground promised. */
-  watchCrossing(p) {
-    const drop = chasmDistance(p.x, p.z);
-    if (drop > 2) this.onGlass = false;
-    if (this.onGlass || drop > -3 || stoneBridgeAt(p.x, p.z) || !this.shadow.freezes(p.x, p.z)) return;
-    this.onGlass = this.leg.glass = true;
-    this.leg.saved += this.quote;
-    this.quote = 0;
+  /** Logs the leg as it is travelled: where, when, and whether it was frozen glass or a Sunroad that last carried it over. */
+  trace(dt, { x, z }) {
+    this.clock += dt;
+    const { path } = this.leg, last = path[path.length - 1];
+    if (!last || Math.hypot(last.x - x, last.z - z) > 5 || this.clock - last.clock > 3) this.logSpot(x, z); // a wait is logged too, so its light is priced as the shadow passes
+    if (chasmDistance(x, z) > -3) return;
+    const bridge = stoneBridgeAt(x, z);
+    if (bridge ? bridge.sunroad : this.shadow.freezes(x, z)) this.leg.kind = bridge ? 'Sunroad' : 'Shadow Cut';
   }
+
+  logSpot(x, z) { this.leg.path.push({ x, z, clock: this.clock, elapsed: this.shadow.elapsed }); }
 
   closeLeg(mirror) {
+    this.logSpot(mirror.x, mirror.z);
+    const { path } = this.leg;
     this.journey.push({ name: mirror.name, ...this.leg });
-    this.leg = { glass: false, shrines: 0, saved: 0 };
+    this.leg = { kind: 'Ridge', path: path.slice(-1), since: 0 };
   }
 
   update(dt, traveller) {
-    this.watchCrossing(traveller);
+    if (!this.finished) this.trace(dt, traveller);
+    this.roads.update();
     const t = bandUniforms.uTime.value;
     for (const s of this.shrines) {
       if (!s.known && Math.hypot(s.x - traveller.x, s.z - traveller.z) < 45) { s.known = true; this.say('found', 'Shadow-Shrine found', 'It opens only while the shadow touches it'); }
@@ -159,14 +191,12 @@ export class MirrorTasks {
     this.routes.ridge = ridge;
     this.routes.cut = cut && cut.crossing && (!ridge || cut.length < ridge.length * 0.93) ? cut : null;
     if (this.routes.cut) this.routes.cut.secondsLeft = this.shadow.secondsLeftAt(cut.crossing.x, cut.crossing.z);
-    if (this.routes.cut && ridge) this.routes.cut.saves = (ridge.length - cut.length) / CRUISE;
-    if (chasmDistance(from.x, from.z) > 0) this.quote = this.routes.cut?.saves ?? 0;
-    if (ridge) ridge.cairns = this.cairns.filter((c) => !c.lit && ridge.points.some((p) => Math.hypot(p.x - c.x, p.z - c.z) < 14)).length;
     this.routes.shrine = this.planShrineRun(from, goal);
+    for (const route of Object.values(this.routes)) if (route) route.light = this.noonlight.priceRoute(route);
     this.ribbon.lay(this.route);
   }
 
-  /** The third call: swing by a shrine you have already found. `added` is what that really costs in seconds, waiting for its shade included. */
+  /** The third call: swing by a shrine you have already found. `arrival` is the seconds it really takes, waiting for its shade included. */
   planShrineRun(from, goal) {
     const metres = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
     const offers = this.shrines.filter((s) => s.known && !s.opened && metres(s, goal) > 1)
@@ -177,8 +207,8 @@ export class MirrorTasks {
     const { shrine, wait } = offers[0];
     const there = this.planner.find(from, shrine, { shadowOffset: 0 }), onward = there && this.planner.find(shrine, goal, { shadowOffset: 0 });
     if (!onward) return null;
-    const straight = (this.routes.cut ?? this.routes.ridge)?.length ?? 0, arrival = Math.max(there.length / CRUISE, wait) + onward.length / CRUISE;
-    return { points: there.points.concat(onward.points.slice(1)), length: there.length + onward.length, shrine, wait, added: arrival - straight / CRUISE, crossing: there.crossing ?? onward.crossing };
+    const arrival = Math.max(there.length / CRUISE, wait) + onward.length / CRUISE;
+    return { points: there.points.concat(onward.points.slice(1)), length: there.length + onward.length, shrine, wait, holds: SHRINE_HOLD, arrival, crossing: there.crossing ?? onward.crossing };
   }
 
   buildShrines(paint) {
@@ -237,4 +267,4 @@ export class MirrorTasks {
   }
 }
 
-const RELICS = ['Hourglass Shard', 'Brass Plumb', 'Salt Lens', 'Noon Coin', 'Surveyor\'s Seal', 'Dial Key', 'Amber Quill', 'Basalt Tooth', 'Copper Star', 'Glass Feather', 'Tide Bell', 'Last-Light Lamp'];
+const RELICS = ['Hourglass Shard', 'Brass Plumb', 'Salt Lens', 'Noon Coin', 'Surveyor\'s Seal', 'Dial Key', 'Amber Quill', 'Basalt Tooth', 'Copper Star', 'Glass Feather', 'Tide Bell', 'Last-Light Prism'];
