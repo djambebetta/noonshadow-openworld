@@ -104,7 +104,7 @@ export class LandmarkTags {
     place.tag.classList.toggle('lit', Boolean(mirror?.lit));
     const text = place.kind === 'sundial' ? `<b>Great Sundial</b><span>casts the bridge</span>`
       : mirror ? `<b>${mirror.name}</b><span>${far} · ${mirror.lit ? 'mirror lit' : next ? 'next mirror' : 'unlit'}</span>`
-        : `<b>Shrine ${shrine.index + 1}</b><span>${this.shadow.unlocksShrine(shrine) ? `open now, sun +0:${SHRINE_HOLD}` : 'sealed in sunlight'}</span>`;
+        : `<b>Via Shrine ${shrine.index + 1}</b><span>${this.shadow.unlocksShrine(shrine) ? `open now, sun +0:${SHRINE_HOLD}` : 'sealed in sunlight'}</span>`;
     if (text === place.text) return;
     place.text = text;
     place.tag.innerHTML = text;

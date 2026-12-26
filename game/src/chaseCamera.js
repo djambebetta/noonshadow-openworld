@@ -27,7 +27,7 @@ export class ChaseCamera {
   /** The way the view faces on the ground, which is what W means on foot. */
   get facing() { return this.yaw + this.orbitYaw; }
 
-  follow(dt, { position, heading, speed, mounted, boosting }, time) {
+  follow(dt, { position, heading, speed, mounted, boosting, flying }, time) {
     if (this.staged) { this.frameStage(); return; }
     this.sincePeek += dt;
     if (mounted) {
@@ -35,7 +35,8 @@ export class ChaseCamera {
       if (this.sincePeek > 1.4 && speed > 3) { this.orbitYaw *= Math.exp(-dt * 2.2); this.orbitPitch *= Math.exp(-dt * 2.2); }
     } else if (speed > 1 && this.sincePeek > 1.8) this.yaw += angleBetween(this.facing, heading) * Math.min(1, dt * 0.7) * (Math.cos(heading - this.facing) > -0.4 ? 1 : 0);
     this.reach += ((mounted ? 13.5 + speed * 0.1 : 7.6) - this.reach) * Math.min(1, dt * 2.6);
-    const lift = mounted ? 5.6 : 3.1, yaw = this.facing, pitch = this.orbitPitch;
+    this.rise = (this.rise ?? 0) + ((flying ? 5 : 0) - (this.rise ?? 0)) * Math.min(1, dt * 2.6); // above the wing, so the land beneath stays in view
+    const lift = this.rise + (mounted ? 5.6 : 3.1), yaw = this.facing, pitch = this.orbitPitch;
     this.focus.x += (position.x - this.focus.x) * Math.min(1, dt * 14);
     this.focus.z += (position.z - this.focus.z) * Math.min(1, dt * 14);
     this.focus.y += (position.y - this.focus.y) * Math.min(1, dt * 7);
@@ -46,7 +47,7 @@ export class ChaseCamera {
     at.y += Math.sin(time * 61) * this.shake * 0.35;
     at.x += Math.sin(time * 47) * this.shake * 0.25;
     this.camera.lookAt(this.focus.x + Math.sin(yaw) * 14, this.focus.y + (mounted ? 5 : 3.2) - pitch * 5, this.focus.z + Math.cos(yaw) * 14);
-    this.widen(boosting ? 70 : 60 + Math.min(4, speed * 0.12), dt);
+    this.widen(boosting || flying ? 70 : 60 + Math.min(4, speed * 0.12), dt);
   }
 
   widen(fov, dt) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 3); this.camera.updateProjectionMatrix(); }

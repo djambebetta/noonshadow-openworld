@@ -45,7 +45,7 @@ button:focus-visible { outline: 3px solid var(--teal); outline-offset: 1px; }
 #notice { position: fixed; top: 158px; left: 50%; transform: translateX(-50%); text-align: center; padding: 8px 20px; border-radius: 13px; background: rgba(43, 35, 80, .86); color: #fff6de; font-size: 18px; pointer-events: none; }
 #notice span { display: block; font-size: 15px; color: #9dfff4; }
 #notice.headline { padding: 0; background: none; white-space: nowrap; }
-#notice strong { font: 700 min(73px, 5.72vw)/1 Georgia, serif; color: #fffdf0; -webkit-text-stroke: 11px var(--ink); paint-order: stroke fill; }
+#notice strong, #atlas-headline { font: 700 min(73px, 5.72vw)/1 Georgia, serif; color: #fffdf0; -webkit-text-stroke: 11px var(--ink); paint-order: stroke fill; }
 #notice i { position: absolute; right: 0; top: 100%; font-size: 30px; font-style: normal; color: #ffe27a; -webkit-text-stroke-width: 7px; }
 #scope { position: fixed; left: 14px; bottom: 12px; padding: 2px 12px 3px; border-radius: 9px; background: var(--ink); white-space: nowrap; color: #fff6de; pointer-events: none; }
 #scope b { font-size: 17px; color: var(--gold); }
@@ -66,7 +66,7 @@ button:focus-visible { outline: 3px solid var(--teal); outline-offset: 1px; }
 #minimap { position: fixed; right: 14px; bottom: 14px; width: 142px; height: 142px; border: 3px solid var(--edge); border-radius: 15px; box-shadow: 0 0 0 2px #ffe9bd inset; background: #e9a272; cursor: pointer; }
 
 #atlas { position: fixed; right: 2.2vw; bottom: 1.2vh; display: grid; grid-template: auto auto / auto 228px; gap: 4px 14px; padding: 6px 14px 12px; background: rgba(255, 243, 214, .97); border: 3px solid var(--edge); border-radius: 18px; }
-#atlas-headline { position: fixed; top: .6vh; left: 0; right: 0; text-align: center; white-space: nowrap; font: 700 min(73px, 5.72vw)/1.05 Georgia, serif; color: #fffdf0; -webkit-text-stroke: 11px var(--ink); paint-order: stroke fill; pointer-events: none; }
+#atlas-headline { position: fixed; top: .6vh; left: 0; right: 0; text-align: center; white-space: nowrap; pointer-events: none; }
 #atlas h2 { font: 700 25px/1.2 Georgia, serif; color: var(--rust); }
 #atlas h2 span { margin-left: 8px; font-size: 15px; font-style: italic; color: var(--ink); }
 #atlas-close { justify-self: end; border: 0; background: none; }
@@ -95,8 +95,7 @@ button:focus-visible { outline: 3px solid var(--teal); outline-offset: 1px; }
 #journey-report dt { font: 700 min(74px, 5.8vw)/1 Georgia, serif; }
 #journey-report dd { font-size: 21px; color: var(--teal); }
 #again { border: 2px solid var(--edge); border-radius: 11px; padding: 7px 20px; font-size: 20px; background: var(--gold); }
-.journey-over #mode, .journey-over #scope, .journey-over #routes, .journey-over #hook, .journey-over #prompt, .journey-over #task, .journey-over #minimap, .journey-over #notice { display: none; }
-.reading-atlas #hook, .reading-atlas #scope, .reading-atlas #task, .reading-atlas #routes, .reading-atlas #mode, .reading-atlas #minimap, .reading-atlas #prompt, .reading-atlas #notice { display: none; }
+:is(.journey-over, .reading-atlas) :is(#mode, #scope, #routes, #hook, #prompt, #task, #minimap, #notice) { display: none; }
 
 @media (max-width: 1240px) { #hook { top: 104px; left: 50%; } }
 @media (max-width: 900px) {

@@ -11,7 +11,8 @@ export const SHRINE_HOLD = 30; // seconds of pinned sun each Shadow-Shrine gives
 export const CRUISE = 19; // metres a second, the pace every ride time is quoted at
 
 export class MirrorTasks {
-  constructor(paint, terrain, landmarks, shadow, noonlight) {
+  constructor(paint, terrain, landmarks, shadow, noonlight, wing) {
+    this.wing = wing;
     this.terrain = terrain;
     this.landmarks = landmarks;
     this.shadow = shadow;
@@ -42,7 +43,9 @@ export class MirrorTasks {
     this.finished = null;
     this.events = [];
     this.routeAge = 99;
-    this.routes = { cut: null, ridge: null, shrine: null };
+    this.routes = { cut: null, ridge: null, sky: null };
+    this.shortcut = null; // what the last Sunroad saved
+    this.wing.reset();
     this.planner.opening = null;
     this.clock = 0; // seconds played, pinned sun included
     this.journey = []; // one entry per mirror: the way its leg was really travelled
@@ -59,7 +62,7 @@ export class MirrorTasks {
   get openedCount() { return this.shrines.filter((s) => s.opened).length; }
   get cairnCount() { return this.cairns.filter((c) => c.lit).length; }
   /** The offered route being followed: the one chosen, or the best that exists while it does not. */
-  get taking() { return ['', 'cut', 'ridge', 'shrine'].find((k, i) => i === this.choice && this.routes[k]) ?? (this.choice !== 2 && this.routes.cut ? 'cut' : 'ridge'); }
+  get taking() { return ['', 'cut', 'ridge', 'sky'].find((k, i) => i === this.choice && this.routes[k]) ?? (this.choice !== 2 && this.routes.cut ? 'cut' : 'ridge'); }
   get route() { return this.routes[this.taking]; }
   say(kind, text, detail = '') { this.events.push({ kind, text, detail }); }
 
@@ -115,7 +118,7 @@ export class MirrorTasks {
     if (this.roads.count === roads) { this.say('mirror', `${mirror.name} aligned`, beams); return; }
     this.say('mirror', 'SUNROAD FUSED', beams);
     const now = ride();
-    if (without && now !== without) this.events[this.events.length - 1].shortcut = { to: next.name, without, now };
+    if (without && now !== without) this.events[this.events.length - 1].shortcut = this.shortcut = { to: next.name, without, now };
   }
 
   openShrine(shrine, skiff) {
@@ -124,7 +127,6 @@ export class MirrorTasks {
     this.shadow.hold += SHRINE_HOLD;
     this.logSpot(shrine.x, shrine.z);
     Object.assign(this.leg, { kind: 'Ridge', since: this.leg.path.length - 1 }); // the ride to the mirror starts over from here
-    this.routes.shrine = null;
     this.routeAge = 99;
     skiff.topSpeed += 0.7;
     this.say('shrine', `${RELICS[shrine.index]} recovered`, `Sun held for ${SHRINE_HOLD} s, skiff runs faster`);
@@ -139,17 +141,17 @@ export class MirrorTasks {
     this.say('cairn', `Cairn ${this.cairnCount} of 18 lit`, `Noonlight +${NOON.cairn}${found.length ? `, ${found.length} Shadow-Shrine${found.length > 1 ? 's' : ''} marked on the atlas` : ''}`);
   }
 
-  /** Logs the leg as it is travelled: where, when, and whether it was frozen glass or a Sunroad that last carried it over. */
-  trace(dt, { x, z }) {
+  /** Logs the leg as it is travelled: where, when, and whether it was frozen glass, a Sunroad or the wing that last carried it over. */
+  trace(dt, { x, z }, air = this.wing.flying) {
     this.clock += dt;
     const { path } = this.leg, last = path[path.length - 1];
-    if (!last || Math.hypot(last.x - x, last.z - z) > 5 || this.clock - last.clock > 3) this.logSpot(x, z); // a wait is logged too, so its light is priced as the shadow passes
+    if (!last || Math.hypot(last.x - x, last.z - z) > 5 || this.clock - last.clock > 3) this.logSpot(x, z, air); // a wait is logged too, so its light is priced as the shadow passes
     if (chasmDistance(x, z) > -3) return;
     const bridge = stoneBridgeAt(x, z);
-    if (bridge ? bridge.sunroad : this.shadow.freezes(x, z)) this.leg.kind = bridge ? 'Sunroad' : 'Shadow Cut';
+    if (air || (bridge ? bridge.sunroad : this.shadow.freezes(x, z))) this.leg.kind = air ? 'Sky Lift' : bridge ? 'Sunroad' : 'Shadow Cut';
   }
 
-  logSpot(x, z) { this.leg.path.push({ x, z, clock: this.clock, elapsed: this.shadow.elapsed }); }
+  logSpot(x, z, air) { this.leg.path.push({ x, z, air, clock: this.clock, elapsed: this.shadow.elapsed }); }
 
   closeLeg(mirror) {
     this.logSpot(mirror.x, mirror.z);
@@ -186,29 +188,26 @@ export class MirrorTasks {
   plan(from) {
     this.routeAge = 0;
     const goal = this.destination(from);
-    if (!goal) { this.routes = { cut: null, ridge: null, shrine: null }; this.ribbon.lay(null); return; }
+    if (this.wing.flying) from = this.wing.glide.thermal; // calls stand as at launch
+    if (!goal) { this.routes = { cut: null, ridge: null, sky: null }; this.ribbon.lay(null); return; }
     const ridge = this.planner.find(from, goal, { shadowOffset: null }), cut = this.planner.find(from, goal, { shadowOffset: 0 });
     this.routes.ridge = ridge;
     this.routes.cut = cut && cut.crossing && (!ridge || cut.length < ridge.length * 0.93) ? cut : null;
     if (this.routes.cut) this.routes.cut.secondsLeft = this.shadow.secondsLeftAt(cut.crossing.x, cut.crossing.z);
-    this.routes.shrine = this.planShrineRun(from, goal);
-    for (const route of Object.values(this.routes)) if (route) route.light = this.noonlight.priceRoute(route);
+    this.routes.sky = this.planSkyLift(from, goal, ridge ? (ridge.length / CRUISE) * 1.15 : Infinity);
+    for (const route of Object.values(this.routes)) if (route) { route.light = this.noonlight.priceRoute(route); route.arrival ??= route.length / CRUISE; }
     this.ribbon.lay(this.route);
   }
 
-  /** The third call: swing by a shrine you have already found. `arrival` is the seconds it really takes, waiting for its shade included. */
-  planShrineRun(from, goal) {
-    const metres = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-    const offers = this.shrines.filter((s) => s.known && !s.opened && metres(s, goal) > 1)
-      .map((s) => ({ shrine: s, detour: metres(from, s) + metres(s, goal), wait: this.shadow.secondsUntil(s.x, s.z, metres(from, s) / CRUISE) }))
-      .filter((o) => o.wait < 40 && o.detour < metres(from, goal) * 2 + 120)
-      .sort((a, b) => a.detour - b.detour);
-    if (!offers.length) return null;
-    const { shrine, wait } = offers[0];
-    const there = this.planner.find(from, shrine, { shadowOffset: 0 }), onward = there && this.planner.find(shrine, goal, { shadowOffset: 0 });
+  /** The third call: ride to a thermal the shadow will not have reached, take the hop that lands best, ride on. `arrival` is the seconds in all; a lift slower than `limit` is no call at all. */
+  planSkyLift(from, goal, limit) {
+    const metres = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), sunny = { shadowOffset: null };
+    const [hop] = this.wing.hops(this.thermals).filter(({ thermal: t }) => !this.shadow.freezes(t.x, t.z, -2, metres(from, t) / CRUISE))
+      .map((h) => ({ ...h, reach: metres(from, h.thermal) + metres(h, goal) })).sort((a, b) => a.reach - b.reach);
+    const there = hop && this.planner.find(from, hop.thermal, sunny), onward = there && this.planner.find(hop, goal, sunny);
     if (!onward) return null;
-    const arrival = Math.max(there.length / CRUISE, wait) + onward.length / CRUISE;
-    return { points: there.points.concat(onward.points.slice(1)), length: there.length + onward.length, shrine, wait, holds: SHRINE_HOLD, arrival, crossing: there.crossing ?? onward.crossing };
+    const ground = there.length + onward.length, arrival = ground / CRUISE + hop.gone / hop.arc[0].air;
+    return arrival > limit ? null : { ...hop, points: [...there.points, ...hop.arc, ...onward.points], length: ground + hop.gone, arrival };
   }
 
   buildShrines(paint) {

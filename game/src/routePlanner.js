@@ -1,5 +1,5 @@
 // Finds ways across the basin: A* over ground, stone bridges and, for a Shadow Cut, whatever glass the shadow has frozen.
-import { HALF, STONE_BRIDGES, THERMAL_SITES, chasmDistance, roadDistance, stoneBridgeAt } from './basinSites.js';
+import { HALF, STONE_BRIDGES, chasmDistance, roadDistance, stoneBridgeAt } from './basinSites.js';
 
 const STEP = 9, SIDE = Math.floor((HALF * 2) / STEP);
 
@@ -45,7 +45,7 @@ export class RoutePlanner {
     const tail = [...approach.filter((p) => Math.hypot(p.x - start.x, p.z - start.z) > 7 && (mustClimb || away(p) < away(start))), goal];
     if (approach.length && tail.length <= approach.length) { // on the doorstep already: straight up the steps
       const points = [start, ...tail].map(({ x, z }) => ({ x, z }));
-      return { points, length: pathLength(points), crossing: null, thermals: 0 };
+      return { points, length: pathLength(points), crossing: null };
     }
     return this.search(start, tail[0], tail.slice(1), shadowOffset);
   }
@@ -86,8 +86,7 @@ export class RoutePlanner {
     cells.reverse();
     const crossed = cells.filter((k) => this.chasm[k] && k !== first && k !== last);
     const points = this.smooth([{ x: start.x, z: start.z }, ...cells.slice(1, -1).map(cellCentre), { x: goal.x, z: goal.z }]).concat(tail.map(({ x, z }) => ({ x, z })));
-    const lifted = THERMAL_SITES.filter((t) => points.some((p) => Math.hypot(p.x - t.x, p.z - t.z) < 26)).length;
-    return { points, length: pathLength(points), crossing: crossed.length ? cellCentre(crossed[crossed.length >> 1]) : null, thermals: lifted };
+    return { points, length: pathLength(points), crossing: crossed.length ? cellCentre(crossed[crossed.length >> 1]) : null };
   }
 
   smooth(points) {
@@ -137,15 +136,16 @@ function cellAt(x, z) { const c = (v) => Math.min(SIDE - 1, Math.max(0, Math.flo
 
 function pathLength(points) { return points.reduce((sum, p, i) => (i ? sum + Math.hypot(p.x - points[i - 1].x, p.z - points[i - 1].z) : 0), 0); }
 
-/** Evenly spaced points along a polyline. */
+/** Evenly spaced points along a polyline; `up` is the height of any stretch that is flown. */
 export function resample(points, gap) {
-  const out = [points[0]]; let owed = gap;
+  const spot = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, up: (a.up ?? 0) * (1 - k) + (b.up ?? 0) * k });
+  const out = [spot(points[0], points[0], 0)]; let owed = gap;
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1], b = points[i], l = Math.hypot(b.x - a.x, b.z - a.z);
     let at = owed;
-    for (; at < l; at += gap) out.push({ x: a.x + ((b.x - a.x) * at) / l, z: a.z + ((b.z - a.z) * at) / l });
+    for (; at < l; at += gap) out.push(spot(a, b, at / l));
     owed = at - l;
   }
-  out.push({ ...points[points.length - 1] });
+  out.push(spot(points[points.length - 1], points[0], 0));
   return out;
 }

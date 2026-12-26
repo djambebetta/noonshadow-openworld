@@ -2,7 +2,7 @@
 import { clock } from './fieldKit.js';
 
 const INK = '#3a1a2c';
-export const LEG_COLOURS = { 'Shadow Cut': '#3df0e2', Ridge: '#ff7a1a', Sunroad: '#fffbe0' };
+export const LEG_COLOURS = { 'Shadow Cut': '#3df0e2', Ridge: '#ff7a1a', Sunroad: '#ffee00', 'Sky Lift': '#e05cff' };
 
 export class JourneyReport {
   /** `atlas` lends its painted map, `noonlight` its prices, `signed` the way a price is written. */
@@ -16,7 +16,7 @@ export class JourneyReport {
   open(won) {
     const { tasks: t, shadow, noonlight } = this;
     const six = [
-      [clock(won ? shadow.secondsToDusk : 0), 'time to spare'], [`${t.litCount}/5`, 'mirrors'], [`${t.roads.count}/${this.roads}`, 'Sunroads fused'],
+      [clock(won ? shadow.secondsToDusk : 0), 'time to spare'], [Math.round(t.wing.metresFlown), 'metres flown'], [`${t.roads.count}/${this.roads}`, 'Sunroads fused'],
       [`${t.openedCount}/12`, 'shrines'], [`${t.cairnCount}/18`, 'cairns'], [Math.round(noonlight.spent), 'Noonlight spent'],
     ];
     this.page.innerHTML = `<div class="day"><canvas></canvas><ol>${t.journey.map((leg, i) => this.line(leg, i)).join('')}${t.mirrors.filter((m) => !m.lit).map((m) => `<li><i></i><b>${m.name}</b><span>not reached</span></li>`).join('')}</ol></div>

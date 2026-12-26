@@ -1,10 +1,11 @@
-// Bookmarks: ?shot=cover|onfoot|atlas|dusk jumps the live game to a moment of one day. Three set that day's progress outright; dusk plays the whole of it.
+// Bookmarks: ?shot=cover|flight|atlas|dusk jumps the live game to a moment of one day. Three set that day's progress outright; dusk plays the whole of it.
 import { OVERLOOK } from './basinSites.js';
 import { polar } from './fieldKit.js';
 import { CRUISE } from './mirrorTasks.js';
+import { NOON } from './noonlight.js';
 import { DEG } from './sundialShadow.js';
 
-export const SHOTS = {
+const SHOTS = {
   /** Heeled over on the sunlit bank, turning for the frozen bridge between two reaches of molten glass. */
   cover(game) {
     setSun(game, 14);
@@ -14,28 +15,27 @@ export const SHOTS = {
     game.camera.stage(offset(at, aim, -20, 5.6, 9.2, game), offset(at, aim, 40, 7.6, 5.4, game), 61);
   },
 
-  /** The observatory's dial has just turned home: its beam strikes the Sundial and fuses a Sunroad beyond the waiting skiff. */
-  onfoot(game) {
-    setSun(game, -62.5);
-    light(game, 88, ['amphitheater'], [], 4, 2);
-    const mirror = game.landmarks.mirrors.find((m) => m.id === 'observatory'), site = mirror.site, yaw = facing(site, { x: 0, z: 0 });
-    const local = (x, z) => ({ x: site.x + x * Math.cos(yaw) + z * Math.sin(yaw), z: site.z - x * Math.sin(yaw) + z * Math.cos(yaw) });
-    const park = local(-20.5, 45), stand = local(-10.1, 7), eye = local(-12.8, -5), look = local(-25.8, 60);
-    ride(game, park.x, park.z, yaw + 1.9, 0);
-    game.surveyor.dismount(game.skiff, game.scene, game.shadow);
-    game.surveyor.place(stand.x, stand.z, facing(stand, mirror), game.shadow);
-    game.surveyor.reach = 1;
-    game.mounted = false;
-    game.tasks.turnDial(mirror, 2.4); // the real alignment: it spends the Noonlight, fuses the road and has the planner price it
-    mirror.beam.grow = 1;
-    game.hud.announce(game.tasks.events.pop());
-    game.camera.stage([eye.x, mirror.y + 6.6, eye.z], [look.x, mirror.y - 1.6, look.z], 59);
+  /** A real take-off from the Salt Flats thermal, caught 14 m up with the molten ring still to cross. */
+  flight(game) {
+    const { skiff, tasks, wing, shadow } = game, thermal = tasks.thermals[7], at = skiff.position;
+    setSun(game, 62);
+    light(game, 88, ['amphitheater', 'observatory'], [2, 3, 4], 7, 5);
+    ride(game, thermal.x, thermal.z, facing(thermal, { x: 0, z: 0 }), 0);
+    tasks.choice = 3;
+    game.takeWing();
+    while (wing.up < 14) { wing.fly(1 / 60, 0.3, shadow); skiff.animate(0, 1 / 60); wing.animate(1 / 60); }
+    game.hud.parts.hook.hidden = true; // one headline
+    game.camera.stage(offset(at, skiff.heading, -15, -13, 24, game), offset(at, skiff.heading, 3, 1, 16.4, game), 60);
   },
 
   /** The World Atlas over a different shore: the white Salt Flats, the amphitheater's fins and the late shadow. */
   atlas(game) {
     setSun(game, 93);
-    light(game, 72, ['amphitheater', 'observatory', 'windmill'], [2, 3, 4, 5, 6, 8], 11, 9);
+    light(game, 100, ['amphitheater', 'windmill'], [2, 3, 4, 5, 6, 8], 11, 9);
+    const third = game.landmarks.mirrors.find((m) => m.id === 'observatory');
+    game.tasks.turnDial(third, 2.4); // the real alignment: the planner prices the third road for the headline
+    third.beam.grow = 1;
+    game.noonlight.amount = 72;
     const far = polar(136, 312);
     carve(game, polar(137, 234), polar(128, 262), 16, [[0.5, 0], [0.4, -1]]);
     const at = game.skiff.position, aim = facing(at, far);
@@ -51,7 +51,7 @@ export const SHOTS = {
     const yaw = facing(OVERLOOK, { x: 0, z: 0 });
     ride(game, OVERLOOK.x, OVERLOOK.z, yaw - 0.9, 0);
     game.surveyor.dismount(game.skiff, game.scene, game.shadow);
-    const stand = { x: OVERLOOK.x + Math.cos(yaw) * 5.5 + Math.sin(yaw) * 1, z: OVERLOOK.z - Math.sin(yaw) * 5.5 + Math.cos(yaw) * 1 };
+    const stand = { x: OVERLOOK.x + Math.cos(yaw) * 5.5 + Math.sin(yaw), z: OVERLOOK.z - Math.sin(yaw) * 5.5 + Math.cos(yaw) };
     game.surveyor.place(stand.x, stand.z, yaw, game.shadow);
     game.mounted = false;
     game.tasks.finished.after = 0;
@@ -60,12 +60,7 @@ export const SHOTS = {
   },
 };
 
-export function poseShot(game, name) {
-  const pose = SHOTS[name];
-  if (!pose) return false;
-  pose(game);
-  return true;
-}
+export function poseShot(game, name) { SHOTS[name]?.(game); }
 
 const facing = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 
@@ -102,7 +97,7 @@ function carve(game, from, toward, speed, stretches) {
 }
 
 /** Plays a whole day at quoted ride times: the real planner picks each leg on the live clock, priceRoute moves the Noonlight and MirrorTasks logs the way. */
-function fastForward({ tasks, shadow, noonlight, terrain, skiff, surveyor }) {
+function fastForward({ tasks, shadow, noonlight, terrain, skiff, surveyor, wing }) {
   let at = polar(-67, 78);
   const pass = (seconds) => { for (let s = 0; s < seconds; s += 0.5) { shadow.advance(0.5); noonlight.tick(0.5, at, false); tasks.trace(0.5, at); } };
   /** Will the glass still be there when the skiff reaches it? */
@@ -115,19 +110,22 @@ function fastForward({ tasks, shadow, noonlight, terrain, skiff, surveyor }) {
   };
   const choose = () => {
     tasks.plan(at);
-    const { cut, ridge } = tasks.routes;
-    return cut && holds(cut) ? cut : ridge;
+    const { cut, ridge, sky } = tasks.routes, best = cut && holds(cut) ? cut : ridge;
+    return sky && noonlight.canFly && sky.arrival < (best?.arrival ?? 999) ? sky : best;
   };
   const ride = (goal) => {
     tasks.pin(goal.x, goal.z);
     let route = choose();
     for (let waited = 0; !route && waited < 180; waited++) { pass(1); route = choose(); } // some places are only reached over glass
     if (!route) return;
-    noonlight.add(noonlight.priceRoute(route));
+    const fare = route.arc ? NOON.flight : 0;
+    noonlight.add(noonlight.priceRoute(route) + fare);
+    noonlight.spend(fare);
+    wing.metresFlown += route.gone ?? 0;
     for (const p of route.points.slice(1)) {
-      const seconds = metres(at, p) / CRUISE;
+      const seconds = metres(at, p) / (p.air ?? CRUISE);
       shadow.advance(seconds);
-      tasks.trace(seconds, p);
+      tasks.trace(seconds, p, p.air);
       at = p;
       for (const s of tasks.shrines) if (metres(s, p) < 45) s.known = true;
       for (const c of tasks.cairns) if (!c.lit && metres(c, p) < 9) tasks.lightCairn(c, skiff, surveyor);

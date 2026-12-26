@@ -13,7 +13,7 @@ const only = process.argv.slice(3);
 
 const SHOTS = [
   { name: '1-cover.jpg', query: '?shot=cover' },
-  { name: '2-onfoot.jpg', query: '?shot=onfoot' },
+  { name: '2-flight.jpg', query: '?shot=flight' },
   { name: '3-atlas.jpg', query: '?shot=atlas' },
   { name: '4-dusk.jpg', query: '?shot=dusk' },
 ];

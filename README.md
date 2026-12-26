@@ -10,12 +10,15 @@ Your task is to bring five beams to the Great Sundial before dusk. Drive the San
 
 Noonlight is the sunlight stored in your sail. Sun fills it, shade drains it, boosting burns it, and aligning a mirror spends 50. Each of the four mirrors outside the ring fuses a lasting Sunroad across the chasm beneath its beam, so every mirror you light changes the rides after it. The day ends on a Journey Report with your own route drawn on the map.
 
+There are three ways to travel: on foot, by Sand-Skiff, and on the Sailwing. Over a sunlit thermal, 40 Noonlight swings the sail flat into a wing and the whole skiff flies a short hop of about 135 metres. Half of the ten thermals can reach across a chasm, and the route card prices that ride as a Sky Lift. A glide with nowhere safe to land sets you back on its thermal.
+
 ## Controls
 
 - `WASD` / Arrow keys: drive or walk, steer
 - `Shift`: boost
 - `Space`: drift (skiff) / interact
 - `E`: step off the skiff or board it, turn a Sun-Mirror
+- `F`: fly the Sailwing from a thermal (`A` / `D` to bank)
 - Mouse drag: look around
 - `M`: open / close the World Atlas
 - `1` / `2` / `3`: choose a route
@@ -28,7 +31,7 @@ Requires Node.js 22 or later. No npm dependencies and no network requests: every
 
 ```sh
 node serve.ts
-# open http://localhost:8080  (?shot=cover, ?shot=onfoot, ?shot=atlas, ?shot=dusk stage the screenshot scenes)
+# open http://localhost:8080  (?shot=cover, ?shot=flight, ?shot=atlas, ?shot=dusk stage the screenshot scenes)
 ```
 
 Build the dossier:
@@ -39,7 +42,7 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 ## Screenshots
 
-`screenshots/` holds four shots of the game: the cover (driving the Sand-Skiff toward the Great Sundial and the Viaduct Arch), on foot as a Sun-Mirror fuses its Sunroad, the World Atlas, and the Journey Report at dusk.
+`screenshots/` holds four shots of the game: the cover (driving the Sand-Skiff toward the Great Sundial and the Viaduct Arch), the Sailwing in flight over the Salt Flats, the World Atlas, and the Journey Report at dusk.
 
 ## License
 

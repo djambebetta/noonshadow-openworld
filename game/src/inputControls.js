@@ -1,4 +1,4 @@
-// Keyboard and mouse, turned into intentions: steer, boost, interact, choose a route, look around, pin the map.
+// Keyboard and mouse, turned into intentions: steer, boost, fly, interact, choose a route, look around, pin the map.
 export class InputControls {
   constructor(surface) {
     this.held = new Set();
@@ -24,7 +24,7 @@ export class InputControls {
     document.getElementById('minimap').addEventListener('click', () => this.emit('atlas'));
     document.getElementById('cut').addEventListener('click', () => this.emit('route', 1));
     document.getElementById('ridge').addEventListener('click', () => this.emit('route', 2));
-    document.getElementById('shrine').addEventListener('click', () => this.emit('route', 3));
+    document.getElementById('sky').addEventListener('click', () => this.emit('route', 3));
     document.getElementById('journey-report').addEventListener('click', (e) => { if (e.target.closest('#again')) this.emit('restart'); });
   }
 
@@ -47,4 +47,4 @@ export class InputControls {
   }
 }
 
-const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyM', 'KeyR', 'KeyN', 'Digit1', 'Digit2', 'Digit3']);
+const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyF', 'KeyM', 'KeyR', 'KeyN', 'Digit1', 'Digit2', 'Digit3']);

@@ -1,7 +1,8 @@
 // The maps: a live minimap and the full World Atlas, both drawn from the very painting that colours the 3D basin.
 import { BIOMES, HALF, STONE_BRIDGES, chasmDistance } from './basinSites.js';
 import { clock, makeCanvas } from './fieldKit.js';
-import { CRUISE, SHRINE_HOLD } from './mirrorTasks.js';
+import { LEG_COLOURS } from './journeyReport.js';
+import { SHRINE_HOLD } from './mirrorTasks.js';
 import { signed } from './noonlight.js';
 import { SHADOW_REACH, bandHalfWidth } from './sundialShadow.js';
 
@@ -33,11 +34,11 @@ export class WorldAtlas {
 
   drawAtlas(traveller, heading, mounted) {
     if (!this.open) return;
-    const g = fit(this.full), size = this.full.clientWidth, view = { size, span: HALF * 2 * 0.955, x: 0, z: 0 }, { cut, ridge, shrine } = this.tasks.routes;
+    const g = fit(this.full), size = this.full.clientWidth, view = { size, span: HALF * 2 * 0.955, x: 0, z: 0 }, { cut, ridge, sky } = this.tasks.routes;
     this.view = view;
     this.paint(g, view, 1);
     if (ridge) this.traceRoute(g, view, ridge, '#ff8a2a', 5, '#5a1c22', [13, 8]);
-    if (shrine) this.traceRoute(g, view, shrine, '#3df0e2', 4, '#1d1f5c', [3, 8]);
+    if (sky) this.traceRoute(g, view, sky, LEG_COLOURS['Sky Lift'], 4, '#1d1f5c', [3, 8]);
     if (cut) this.traceRoute(g, view, cut, '#fff27a', 6, '#1d1f5c', []);
     if (this.tasks.target && !this.tasks.target.mirror) this.flag(g, view, this.tasks.target);
     g.textAlign = 'center';
@@ -47,7 +48,9 @@ export class WorldAtlas {
     this.tagged = [];
     if (cut) this.tag(g, view, midway(cut), 0, 44, '1  SHADOW CUT', price(cut), '#0c7f8c');
     if (ridge) this.tag(g, view, midway(ridge), 0, -34, '2  RIDGE DETOUR', price(ridge), '#c9501f');
-    if (shrine) this.tag(g, view, shrine.shrine, -30, 40, '3  VIA SHRINE', price(shrine), '#2f2a78');
+    if (sky) this.tag(g, view, sky.thermal, 0, 40, '3  SKY LIFT', price(sky), '#8a2fa8');
+    const wait = (s) => this.shadow.secondsUntil(s.x, s.z), [shrine] = this.tasks.shrines.filter((s) => s.known && !s.opened && wait(s) < 40).sort((a, b) => wait(a) - wait(b));
+    if (shrine) this.tag(g, view, shrine, 30, 42, 'VIA SHRINE', `${wait(shrine) ? clock(wait(shrine)) : 'open'} · sun +0:${SHRINE_HOLD}`, '#2f2a78');
     this.markTraveller(g, view, traveller, heading, mounted, 1.7);
     this.compass(g, size);
     this.writeLedger();
@@ -110,8 +113,7 @@ export class WorldAtlas {
       if (!s.known) continue;
       const [x, z] = this.at(view, s.x, s.z), r = 3.1 * scale;
       g.fillStyle = s.opened ? '#3df0e2' : '#2a2a72'; g.strokeStyle = '#eafffb'; g.lineWidth = 0.9 * scale;
-      g.beginPath(); g.moveTo(x, z - r * 1.4); g.lineTo(x + r, z); g.lineTo(x, z + r * 1.4); g.lineTo(x - r, z); g.closePath(); g.fill(); g.stroke();
-    }
+      g.beginPath(); g.moveTo(x, z - r * 1.4); g.lineTo(x + r, z); g.lineTo(x, z + r * 1.4); g.lineTo(x - r, z); g.closePath(); g.fill(); g.stroke();    }
     for (const m of this.tasks.mirrors) {
       const [x, z] = this.at(view, m.site.x, m.site.z), aim = this.tasks.target?.mirror === m;
       if (m.lit) { g.strokeStyle = 'rgba(255, 220, 80, .95)'; g.lineWidth = 1.5 * scale; g.beginPath(); g.moveTo(x, z); g.lineTo(cx, cz); g.stroke(); }
@@ -149,13 +151,13 @@ export class WorldAtlas {
   compass(g, size) { const x = size - 34, y = 40; g.fillStyle = '#fff3d6'; g.strokeStyle = '#5a2430'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y - 22); g.lineTo(x + 7, y + 6); g.lineTo(x, y); g.lineTo(x - 7, y + 6); g.closePath(); g.fill(); g.stroke(); g.textAlign = 'center'; lettering(g, 'N', x, y + 22, 15, '#fff6dd', '#5a2430'); }
 
   writeLedger() {
-    const { tasks: t, shadow } = this, { cut, ridge, shrine } = t.routes, opening = t.planner.opening;
-    this.headline.textContent = `${t.litCount} OF 5 LIT · ${t.roads.count} SUNROAD${t.roads.count === 1 ? '' : 'S'} FUSED`;
+    const { tasks: t, shadow } = this, { cut, ridge, sky } = t.routes, opening = t.planner.opening, saved = t.shortcut;
+    this.headline.textContent = `${saved ? '' : `${t.litCount} OF 5 LIT · `}${t.roads.count} SUNROAD${t.roads.count === 1 ? '' : 'S'} FUSED${saved ? ` · ${saved.without} → ${saved.now}` : ''}`;
     const row = (swatch, label, value) => `<li><i style="background:${swatch}"></i><span>${label}</span><b>${value}</b></li>`;
     const html = `<h3>Routes to ${t.target?.name ?? 'the overlook'}</h3>
       <p class="route-line ${t.taking === 'cut' ? 'chosen' : ''}"><kbd>1</kbd><span><b>Shadow Cut</b>${cut ? `${price(cut)}<br>melts in ${clock(cut.secondsLeft)}` : opening ? `opens in about ${clock(opening.seconds)}` : 'no shortcut from here yet'}</span></p>
-      <p class="route-line ${t.taking === 'ridge' ? 'chosen' : ''}"><kbd>2</kbd><span><b>Ridge Detour</b>${ridge ? `${price(ridge)}<br>never melts${ridge.thermals ? `, ${ridge.thermals} thermal${ridge.thermals > 1 ? 's' : ''}` : ''}` : 'no land route'}</span></p>
-      ${shrine ? `<p class="route-line ${t.taking === 'shrine' ? 'chosen' : ''}"><kbd>3</kbd><span><b>Via Shrine ${shrine.shrine.index + 1}</b>${price(shrine)}<br>${shrine.wait > 0 ? `opens in ${clock(shrine.wait)}` : 'open now'}, sun +0:${SHRINE_HOLD}</span></p>` : ''}
+      <p class="route-line ${t.taking === 'ridge' ? 'chosen' : ''}"><kbd>2</kbd><span><b>Ridge Detour</b>${ridge ? `${price(ridge)}<br>never melts` : 'no land route'}</span></p>
+      ${sky ? `<p class="route-line ${t.taking === 'sky' ? 'chosen' : ''}"><kbd>3</kbd><span><b>Sky Lift</b>${price(sky)}<br>from the thermal</span></p>` : ''}
       <h3>Found so far</h3><ul>${row('#ffc53d', 'Sun-Mirrors', `${t.litCount}/5`)}${row('#2a2a72', 'Shadow-Shrines', `${t.openedCount}/12`)}${row('#fff3d6', 'Cairns', `${t.cairnCount}/18`)}</ul>
       <h3>Biomes</h3><ul>${BIOMES.map((b) => row(b.name === 'Glass Chasm' ? '#ff841e' : `rgb(${b.colour})`, b.name, '')).join('')}${row('#22b9c4', 'Frozen shadow-bridge', '')}${row('linear-gradient(#e6fff6 35%, #ffa61e 35% 65%, #e6fff6 65%)', 'Sunroad', '')}</ul>
       <p class="atlas-hint">Shrines hold the sun +0:${SHRINE_HOLD}; cairns reveal shrines. Click the map to pin a waypoint.<br>${clock(shadow.secondsToDusk)} to dusk, clock paused.</p>`;
@@ -169,10 +171,8 @@ export class WorldAtlas {
   }
 }
 
-export function travelTime(metres) { return clock(metres / CRUISE); }
-
-/** What a route asks: its time, waiting for a shrine's shade included, and its Noonlight. */
-const price = (route) => `${clock(route.arrival ?? route.length / CRUISE)} · ${signed(route.light)} Noonlight`;
+/** What a route asks: its time and its Noonlight. */
+const price = (route) => `${clock(route.arrival)} · ${signed(route.light)} Noonlight`;
 
 function fit(canvas) {
   const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(canvas.clientWidth * dpr);

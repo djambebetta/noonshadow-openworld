@@ -83,7 +83,7 @@ export class SandSkiff {
     const thermal = thermals.find((t) => t.active && Math.hypot(t.x - this.position.x, t.z - this.position.z) < 9);
     if (thermal) { if (this.lift < 2.5) this.caughtThermal = true; this.lift = 3.5; }
     this.lift = Math.max(0, this.lift - dt);
-    this.boosting = control.boost && control.throttle > 0 && this.noonlight.amount > (this.boosting ? 0 : 5); // an empty sail refills a little before it snaps again
+    this.boosting = control.boost && control.throttle > 0 && (this.lift > 0 || this.noonlight.amount > (this.boosting ? 0 : 5)); // free on a thermal; else an empty sail refills a little first
 
     const top = this.topSpeed * (this.boosting ? 1.5 : 1) * (this.lift ? 1.28 : 1);
     let along = this.velocity.x * sin + this.velocity.y * cos, across = this.velocity.x * cos - this.velocity.y * sin;

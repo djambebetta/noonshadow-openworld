@@ -1,4 +1,4 @@
-// The chosen route painted on the ground: a glowing ribbon whose chevrons run toward the goal.
+// The chosen route painted on the ground, and arched through the air for a Sky Lift: a glowing ribbon whose chevrons run toward the goal.
 import { resample } from './routePlanner.js';
 import { bandUniforms } from './sundialShadow.js';
 
@@ -25,7 +25,7 @@ export class RouteRibbon {
       const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
       for (const s of [-1, 0, 1]) {
         const x = p[i].x + nx * s * 1.45, z = p[i].z + nz * s * 1.45;
-        position.push(x, this.terrain.roofAt(x, z) + 0.2, z);
+        position.push(x, this.terrain.roofAt(x, z) + 0.2 + p[i].up, z);
         run.push(s, i * 2);
       }
       if (i) { const k = i * 3; index.push(k - 3, k, k - 2, k - 2, k, k + 1, k - 2, k + 1, k - 1, k - 1, k + 1, k + 2); }

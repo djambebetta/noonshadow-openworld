@@ -1,5 +1,5 @@
 // NOONSHADOW: our entry for best-open-world-game-20261224-0000, a 3D cel-shaded desert open-world
-// game. The game is finished before this program runs: game/index.html, its stylesheet, the 23 ES
+// game. The game is finished before this program runs: game/index.html, its stylesheet, the 24 ES
 // modules in game/src/ and a vendored three.js in game/vendor/. It is a static offline build, with
 // no bundling step and no network request.
 //

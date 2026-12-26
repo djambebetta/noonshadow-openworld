@@ -1,6 +1,7 @@
 // NOONSHADOW: wires the basin together and runs it on a fixed step.
 import { SundialShadow, SHADOW_BAND_GLSL, bandUniforms } from './sundialShadow.js';
-import { Noonlight, signed } from './noonlight.js';
+import { Sailwing } from './sailwing.js';
+import { NOON, Noonlight, signed } from './noonlight.js';
 import { SUNROADS } from './beamRoads.js';
 import { JourneyReport } from './journeyReport.js';
 import { CanyonTerrain } from './canyonTerrain.js';
@@ -34,7 +35,8 @@ class Noonshadow {
     this.landmarks = new HorizonLandmarks(this.paint, this.terrain);
     this.skiff = new SandSkiff(this.paint, this.terrain, this.noonlight);
     this.surveyor = new SurveyorFoot(this.paint, this.terrain);
-    this.tasks = new MirrorTasks(this.paint, this.terrain, this.landmarks, this.shadow, this.noonlight);
+    this.wing = new Sailwing(this.paint, this.skiff, this.terrain);
+    this.tasks = new MirrorTasks(this.paint, this.terrain, this.landmarks, this.shadow, this.noonlight, this.wing);
     this.camera = new ChaseCamera(this.terrain);
     this.atlas = new WorldAtlas(this.terrain, this.tasks, this.shadow);
     this.hud = new HudOverlay(this.tasks, this.shadow, this.noonlight);
@@ -84,7 +86,7 @@ class Noonshadow {
     this.atlas.toggle(false);
     this.report.close();
     this.endingShown = false;
-    this.hud.announce({ text: 'Bring five beams to the Great Sundial', detail: 'WASD drive · Shift boost · Space drift · E step off · drag to look' }, 9);
+    this.hud.announce({ text: 'Bring five beams to the Great Sundial', detail: 'WASD drive · Shift boost · Space drift · E step off · F fly from a thermal · drag to look' }, 9);
   }
 
   bindControls() {
@@ -107,7 +109,25 @@ class Noonshadow {
     if (input.tapped('Digit3')) this.chooseRoute(3);
     if (input.tapped('KeyN')) this.hud.announce({ text: this.audio.toggleMute() ? 'Sound off' : 'Sound on' }, 1.5);
     if (input.tapped('KeyR')) { if (this.endingShown) this.begin(); else this.recover('Back on solid ground'); }
-    if (input.tapped('KeyE') && !this.atlas.open && !this.endingShown) this.interact();
+    if (this.atlas.open || this.endingShown || this.wing.flying) return;
+    if (input.tapped('KeyE')) this.interact();
+    if (input.tapped('KeyF')) this.takeWing();
+  }
+
+  /** F: the thermal under the skiff throws it into the air. With the Sky Lift chosen it leaves on the planner's own bearing, else the way it is pointing. */
+  takeWing() {
+    const { tasks, noonlight } = this, thermal = this.mounted && this.wing.thermalUnder(tasks.thermals), { sky } = tasks.routes;
+    if (!thermal || !noonlight.canFly) { this.hud.announce({ text: `The Sailwing needs a thermal and ${NOON.flight} Noonlight` }, 2); return; }
+    noonlight.spend(NOON.flight);
+    this.legBefore = tasks.leg.kind;
+    this.wing.launch(thermal, tasks.taking === 'sky' && sky.thermal === thermal ? sky.heading : this.skiff.heading);
+    this.audio.mark('thermal');
+  }
+
+  glide(dt, steer) {
+    if (this.wing.fly(dt, steer, this.shadow) !== 'returned') return;
+    this.tasks.leg.kind = this.legBefore;
+    this.hud.announce({ text: 'Nowhere to land', detail: 'The wind set you back on your thermal' }, 2.6);
   }
 
   interact() {
@@ -129,9 +149,11 @@ class Noonshadow {
   simulate(dt) {
     const control = this.input.control, idle = { throttle: 0, steer: 0, boost: false, brake: true, jump: false, work: false };
     const wasBoosting = this.skiff.boosting;
-    this.offer = this.tasks.offerAt(this.traveller, !this.mounted);
+    this.look();
     if (!this.tasks.finished) this.shadow.advance(dt);
-    if (this.mounted) this.skiff.drive(dt, this.endingShown ? idle : control, this.shadow, this.tasks.thermals);
+    const flying = this.wing.flying;
+    if (flying) this.glide(dt, this.endingShown ? 0 : control.steer);
+    else if (this.mounted) this.skiff.drive(dt, this.endingShown ? idle : control, this.shadow, this.tasks.thermals);
     else {
       const atDial = this.offer?.kind === 'mirror';
       this.surveyor.walk(dt, { ...control, jump: control.jump && !atDial }, this.camera.facing, this.shadow);
@@ -139,12 +161,18 @@ class Noonshadow {
       this.surveyor.reach += ((working ? 1 : 0) - this.surveyor.reach) * Math.min(1, dt * 9);
       if (working) { this.surveyor.heading = Math.atan2(this.offer.mirror.x - this.surveyor.position.x, this.offer.mirror.z - this.surveyor.position.z); this.tasks.turnDial(this.offer.mirror, dt); }
     }
-    if (!this.tasks.finished) this.noonlight.tick(dt, this.traveller, this.mounted && this.skiff.boosting && !this.skiff.lift);
+    if (!this.tasks.finished && !flying) this.noonlight.tick(dt, this.traveller, this.mounted && this.skiff.boosting && !this.skiff.lift);
     if (this.skiff.boosting && !wasBoosting) this.audio.sailSnap();
     if (this.skiff.crashed) { this.audio.impact(); this.camera.bump(1); this.skiff.crashed = false; }
-    if (this.skiff.caughtThermal) { this.skiff.caughtThermal = false; this.audio.mark('thermal'); this.hud.announce({ text: 'Thermal caught', detail: 'Boost spends no Noonlight while the sail is full' }, 1.8); }
-    this.watchTheGlass();
+    if (this.skiff.caughtThermal) { this.skiff.caughtThermal = false; this.audio.mark('thermal'); this.hud.announce({ text: 'Thermal caught', detail: 'Boost is free for a moment, and F opens the Sailwing' }, 1.8); }
+    if (!this.wing.flying) this.watchTheGlass();
     this.tasks.update(dt, this.traveller);
+  }
+
+  /** What E, or F over a thermal, would do here. Nothing in the air. */
+  look() {
+    if (this.wing.flying) { this.offer = null; return; }
+    this.offer = this.tasks.offerAt(this.traveller, !this.mounted) ?? (this.mounted && this.wing.thermalUnder(this.tasks.thermals) ? { kind: 'thermal' } : null);
   }
 
   /** The bridge is only glass while shaded. Being on it when the shadow leaves drops you back to the last safe ground. */
@@ -155,6 +183,7 @@ class Noonshadow {
   }
 
   recover(message) {
+    if (this.wing.flying) { this.wing.flying = false; this.safe = { ...this.wing.glide.thermal }; } // out of the air, back to the thermal
     if (this.mounted) this.skiff.place(this.safe.x, this.safe.z, this.skiff.heading, this.shadow);
     else this.surveyor.place(this.safe.x, this.safe.z, this.surveyor.heading, this.shadow, this.surveyor.position.y + 3);
     this.hud.announce({ text: message }, 2.6);
@@ -162,10 +191,12 @@ class Noonshadow {
 
   present(dt) {
     bandUniforms.uTime.value = this.time;
-    const { shadow, skiff, surveyor } = this, p = this.traveller;
+    const { shadow, skiff, surveyor, wing } = this, p = this.traveller;
     skiff.animate(this.time, dt);
+    wing.animate(dt);
+    if (wing.climbing) this.hud.announce({ headline: `SAILWING · ${wing.up} m UP` }, 0.5);
     surveyor.animate(this.time, dt, this.mounted ? skiff.speed : surveyor.speed + 5);
-    this.camera.follow(dt, { position: p, heading: this.heading, speed: this.speed, mounted: this.mounted, boosting: this.mounted && skiff.boosting }, this.time);
+    this.camera.follow(dt, { position: p, heading: this.heading, speed: this.speed, mounted: this.mounted, boosting: this.mounted && skiff.boosting, flying: wing.flying }, this.time);
     this.camera.makeRoom(this.atlas.open, this.report.showing && this.landmarks.tip);
     this.landmarks.update(dt, shadow, this.camera.camera);
     this.tintForHour(p);
@@ -176,11 +207,11 @@ class Noonshadow {
       this.report.open(this.tasks.finished.won);
       this.camera.glanceAt({ x: 0, z: 0 }); // the crowned Sundial stands in the sky above the page
     }
-    this.hud.update(dt, { traveller: p, mounted: this.mounted, speed: this.speed, lift: skiff.lift > 0, stamina: surveyor.stamina, offer: this.offer, canBoard: this.canBoard, skiffAway: Math.hypot(skiff.position.x - p.x, skiff.position.z - p.z) });
+    this.hud.update(dt, { traveller: p, mounted: this.mounted, speed: this.speed, lift: skiff.lift > 0, up: wing.flying ? wing.up : undefined, stamina: surveyor.stamina, offer: this.offer, canBoard: this.canBoard, skiffAway: Math.hypot(skiff.position.x - p.x, skiff.position.z - p.z) });
     this.tags.update(this.camera.camera, p, skiff.position);
     this.atlas.drawMinimap(p, this.heading, this.mounted);
     this.atlas.drawAtlas(p, this.heading, this.mounted);
-    this.audio.update(this.time, this.speed, this.mounted, skiff.drifting);
+    this.audio.update(this.time, this.speed, this.mounted && !wing.flying, skiff.drifting);
     this.renderer.render(this.scene, this.camera.camera);
   }
 
@@ -244,7 +275,7 @@ class Noonshadow {
     let frames = 3;
     const frame = () => {
       this.time += FIXED_STEP;
-      this.offer = this.tasks.offerAt(this.traveller, !this.mounted);
+      this.look();
       this.tasks.update(0, this.traveller);
       this.tasks.events.length = 0;
       this.present(FIXED_STEP);
